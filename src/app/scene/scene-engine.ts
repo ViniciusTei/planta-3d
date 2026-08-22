@@ -3,8 +3,9 @@ import {
   AmbientLight,
   Color,
   DirectionalLight,
+  InstancedMesh,
+  Matrix4,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
@@ -13,6 +14,10 @@ import {
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/Addons.js';
+import { PlacedInstance, Transform } from '../domain/placed-instance';
+import { CatalogItem } from '../domain/catalog-item';
+
+const CAPACIDADE_MAXIMA = 50
 
 @Injectable({
   providedIn: 'root',
@@ -24,6 +29,77 @@ export class SceneEngine {
   private controls!: OrbitControls;
   private floor!: Mesh;
   private canvasSize!: { width: number; height: number };
+  private instancedMeshes!: Map<string, InstancedMesh>;
+  private instanceIndexById!: Map<string, { catalogItemId: string; index: number }>;
+
+  public getManagedObjectIds(): string[] {
+    return Array.from(this.instanceIndexById.keys());
+  }
+
+  public has(instaceId: string): boolean {
+    return this.instanceIndexById.has(instaceId);
+  }
+
+  addInstance(instance: PlacedInstance, catalogItem: CatalogItem) {
+    let mesh = this.instancedMeshes.get(catalogItem.id);
+    if (!mesh) {
+      // primeira vez que esse tipo de item aparece — cria o InstancedMesh
+      const { geometry, material } = extrairGeometriaEMaterial(catalogItem); // ver nota abaixo
+      mesh = new InstancedMesh(geometry, material, CAPACIDADE_MAXIMA);
+      mesh.count = 0;
+      this.scene.add(mesh);
+      this.instancedMeshes.set(catalogItem.id, mesh);
+    }
+
+    const index = mesh.count;
+    mesh.count += 1;
+
+    const matrix = composeMatrixFromTransform(instance.transform);
+    mesh.setMatrixAt(index, matrix);
+    mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
+
+    this.instanceIndexById.set(instance.id, { catalogItemId: catalogItem.id, index });
+  }
+
+  updateTransform(instanceId: string, transform: Transform) {
+    const ref = this.instanceIndexById.get(instanceId);
+    if (!ref) throw new Error("Fail to find instance")
+
+    const mesh = this.instancedMeshes.get(ref.catalogItemId);
+    if (!mesh) throw new Error("Fail to find mesh")
+
+    const matrix = composeMatrixFromTransform(transform);
+    mesh.setMatrixAt(ref.index, matrix);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  removeInstance(instanceId: string) {
+    const ref = this.instanceIndexById.get(instanceId);
+    if (!ref) throw new Error("Fail to find instance")
+
+    const mesh = this.instancedMeshes.get(ref.catalogItemId);
+    if (!mesh) throw new Error("Fail to find mesh")
+
+
+    const lastIndex = mesh.count - 1;
+
+    if (ref.index !== lastIndex) {
+      // swap-remove: traz a matriz da última instância ativa pro índice que está liberando
+      const lastMatrix = new Matrix4();
+      mesh.getMatrixAt(lastIndex, lastMatrix);
+      mesh.setMatrixAt(ref.index, lastMatrix);
+
+      // atualiza QUEM tinha esse último índice — agora ele está no índice do removido
+      const entradaMovida = [...this.instanceIndexById.entries()].find(
+        ([, v]) => v.catalogItemId === ref.catalogItemId && v.index === lastIndex,
+      );
+      if (entradaMovida) entradaMovida[1].index = ref.index;
+    }
+
+    mesh.count -= 1;
+    mesh.instanceMatrix.needsUpdate = true;
+    this.instanceIndexById.delete(instanceId);
+  }
 
   init(canvasElement: HTMLCanvasElement, containerElement: HTMLElement) {
     this.scene = new Scene();
@@ -37,7 +113,12 @@ export class SceneEngine {
       height,
     };
 
-    this.camera = new PerspectiveCamera(50, this.canvasSize.width / this.canvasSize.height, 0.1, 1000);
+    this.camera = new PerspectiveCamera(
+      50,
+      this.canvasSize.width / this.canvasSize.height,
+      0.1,
+      1000,
+    );
     this.camera.position.set(8, 8, 8);
     this.camera.lookAt(0, 0, 0);
 
@@ -119,8 +200,9 @@ export class SceneEngine {
               for (const key in material) {
                 if (material[key] && material[key].isTexture) {
                   material[key].dispose();
+                }
               }
-            }});
+            });
           } else {
             object.material.dispose(); // Dispose the material itself
 

@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, inject, NgZone, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, effect, ElementRef, inject, NgZone, OnDestroy, ViewChild } from '@angular/core';
 import { SceneEngine } from './scene-engine';
 import { ModelLoader } from './model-loader';
 
