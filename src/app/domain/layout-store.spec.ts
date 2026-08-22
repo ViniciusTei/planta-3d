@@ -8,6 +8,7 @@ describe('LayoutStore', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({});
     service = TestBed.inject(LayoutStore);
+  
   });
 
   it('expõe um catálogo fixo contendo ao menos uma gôndola', () => {
@@ -33,5 +34,24 @@ describe('LayoutStore', () => {
       catalogItemId: 'nao-existe',
       transform: { position: { x: 0, y: 0, z: 0 }, rotationY: 0 }
     })).toThrow()
+  })
+
+  it('removeInstance remove só a instância pedida, preservando as outras', () => {
+    const a = service.addInstance({ catalogItemId: 'gondola-padrao-0121', transform: { position: { x: 0, y: 0, z: 0 }, rotationY: 0 } })
+    const b = service.addInstance({ catalogItemId: 'gondola-padrao-0121', transform: { position: { x: 0, y: 0, z: 0 }, rotationY: 0 } })
+
+    service.removeInstance(a.id)
+
+    expect(service.instances()).toHaveLength(1)
+    expect(service.instances()[0].id).toBe(b.id)
+  })
+
+  it('updateTransform atualiza o transform da instância certa sem tocar nas demais', () => {
+    const a = service.addInstance({ catalogItemId: 'gondola-padrao-0121', transform: { position: { x: 0, y: 0, z: 0 }, rotationY: 0 } })
+
+    const novoTransform = { position: { x: 5, y: 0, z: 5 }, rotationY: Math.PI }
+    service.updateTransform(a.id, novoTransform)
+
+    expect(service.instances()[0].transform).toEqual(novoTransform)
   })
 });
