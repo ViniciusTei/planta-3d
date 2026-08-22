@@ -16,6 +16,8 @@ export class ModelLoader {
     const vSize = new Vector3()
     const size = boundingBox.getSize(vSize)
     console.log("tamanho do modelo carregado:", size)
+    console.log(`min: ${JSON.stringify(boundingBox.min, null, 2)} | max: ${JSON.stringify(boundingBox.max, null, 2)}`)
+    model.position.y -= boundingBox.min.y
     return model
   } 
 }

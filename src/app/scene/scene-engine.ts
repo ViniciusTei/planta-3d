@@ -37,19 +37,19 @@ export class SceneEngine {
       height,
     };
 
-    this.camera = new PerspectiveCamera(50, width / height, 0.1, 1000);
+    this.camera = new PerspectiveCamera(50, this.canvasSize.width / this.canvasSize.height, 0.1, 1000);
     this.camera.position.set(8, 8, 8);
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new WebGLRenderer({ canvas: canvasElement, antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(this.canvasSize.width, this.canvasSize.height);
 
     this.controls = new OrbitControls(this.camera, canvasElement);
     this.controls.enableDamping = true;
     this.controls.target.set(0, 0, 0);
 
-    const ambientLight = new AmbientLight(new Color().setHex(0xffffff), 1);
+    const ambientLight = new AmbientLight(new Color().setHex(0xffffff), 2);
     const directionalLight = new DirectionalLight(new Color().setHex(0xffffff), 3);
     directionalLight.position.set(5, 10, 5);
     this.scene.add(ambientLight, directionalLight);
@@ -77,9 +77,9 @@ export class SceneEngine {
           width,
           height,
         };
-        this.camera.aspect = width / height;
+        this.camera.aspect = this.canvasSize.width / this.canvasSize.height;
         this.camera.updateProjectionMatrix();
-        this.renderer.setSize(width, height);
+        this.renderer.setSize(this.canvasSize.width, this.canvasSize.height);
       }
     });
 
