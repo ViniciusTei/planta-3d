@@ -1,6 +1,18 @@
-import { AfterViewInit, Component, effect, ElementRef, inject, NgZone, OnDestroy, ViewChild } from '@angular/core';
+import {
+  AfterViewInit,
+  Component,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  NgZone,
+  OnDestroy,
+  ViewChild,
+} from '@angular/core';
 import { SceneEngine } from './scene-engine';
 import { ModelLoader } from './model-loader';
+import { syncScene } from './sync-scene';
+import { LayoutStore } from '../domain/layout-store';
 
 @Component({
   selector: 'app-scene',
@@ -9,23 +21,45 @@ import { ModelLoader } from './model-loader';
   styleUrl: './scene.scss',
 })
 export class Scene implements AfterViewInit, OnDestroy {
+  @ViewChild('canvasRef') canvasRef!: ElementRef<HTMLCanvasElement>;
 
-  @ViewChild('canvasRef') canvasRef!: ElementRef<HTMLCanvasElement>
+  sceneEngine = inject(SceneEngine);
+  modelLoader = inject(ModelLoader);
+  layoutStore = inject(LayoutStore)
+  injector = inject(Injector)
+  ngZone = inject(NgZone);
 
-  sceneEngine = inject(SceneEngine)
-  modelLoader = inject(ModelLoader)
-  ngZone = inject(NgZone)
+  async ngAfterViewInit() {
+    this.ngZone.runOutsideAngular(async () => {
+      this.sceneEngine.init(
+        this.canvasRef.nativeElement,
+        this.canvasRef.nativeElement.parentElement!,
+      );
+      // fase de aquecimento — espera TODOS os tipos de catálogo carregarem antes de sincronizar
+      const catalogItems = Object.values(this.layoutStore.catalog);
+      await Promise.all(
+        catalogItems.map((item) => this.sceneEngine.preloadCatalogItem(item, this.modelLoader)),
+      );
 
-  ngAfterViewInit() {
-    this.ngZone.runOutsideAngular(() => {
-      this.sceneEngine.init(this.canvasRef.nativeElement, this.canvasRef.nativeElement.parentElement!)
-      this.modelLoader.load('models/shelf-bags.glb')
-        .then(model => this.sceneEngine.addToScene(model))
-        .catch(error => console.error('Falha ao carregar modelo', error))
-    })
+      effect(() => {
+        syncScene(
+          { instances: this.layoutStore.instances(), catalog: this.layoutStore.catalog },
+          this.sceneEngine,
+        );
+      }, { injector: this.injector });
+    });
   }
 
   ngOnDestroy() {
-    this.sceneEngine.dispose()
+    this.sceneEngine.dispose();
+  }
+
+  public addInstancesDebug() {
+    for (let i = 0; i < 5; i++) {
+      this.layoutStore.addInstance({
+        catalogItemId: 'shelf-bags-01',
+        transform: { position: { x: i * 1.5, y: 0, z: 0 }, rotationY: 0 },
+      })
+    }
   }
 }

@@ -12,7 +12,16 @@ export class LayoutStore {
       assetRef: 'models/Box.glb',
       footprint: { width: 1, depth: 0.6, height: 1.8 },
       metadata: {}
-  } }
+    },
+    'shelf-bags-01': {
+      id: 'shelf-bags-01',
+      kind: 'gondola',
+      name: 'Prateleira com sacolas',
+      assetRef: 'models/shelf-bags.glb',
+      footprint: { width: 0.8, depth: 0.7, height: 0.9 },
+      metadata: {}
+    }
+  }
 
   private readonly _instances = signal<PlacedInstance[]>([])
   readonly instances = this._instances.asReadonly()

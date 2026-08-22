@@ -1,23 +1,29 @@
 import { Injectable } from '@angular/core';
 import {
   AmbientLight,
+  Box3,
+  BufferGeometry,
   Color,
   DirectionalLight,
   InstancedMesh,
+  Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
   PlaneGeometry,
+  Quaternion,
   Scene,
+  Vector3,
   WebGLRenderer,
 } from 'three';
-import { OrbitControls } from 'three/examples/jsm/Addons.js';
+import { BufferGeometryUtils, OrbitControls } from 'three/examples/jsm/Addons.js';
 import { PlacedInstance, Transform } from '../domain/placed-instance';
 import { CatalogItem } from '../domain/catalog-item';
+import { ModelLoader } from './model-loader';
 
-const CAPACIDADE_MAXIMA = 50
+const CAPACIDADE_MAXIMA = 50;
 
 @Injectable({
   providedIn: 'root',
@@ -31,6 +37,48 @@ export class SceneEngine {
   private canvasSize!: { width: number; height: number };
   private instancedMeshes = new Map<string, InstancedMesh>();
   private instanceIndexById = new Map<string, { catalogItemId: string; index: number }>();
+  private geometryCache = new Map<string, { geometry: BufferGeometry; material: Material }>();
+
+  public async preloadCatalogItem(catalogItem: CatalogItem, modelLoader: ModelLoader) {
+    if (this.geometryCache.has(catalogItem.id)) return;
+
+    const model = await modelLoader.load(catalogItem.assetRef);
+    model.updateMatrixWorld(true); // garante que matrixWorld de cada filho está calculada
+
+    const geometriasParaFundir: BufferGeometry[] = [];
+    let materialCompartilhado: Material | undefined;
+
+    model.traverse((object) => {
+      if (object instanceof Mesh) {
+        const geometriaLocal = object.geometry.clone();
+        geometriaLocal.applyMatrix4(object.matrixWorld);
+        geometriasParaFundir.push(geometriaLocal);
+
+        if (!materialCompartilhado) {
+          materialCompartilhado = object.material as Material;
+        }
+      }
+    });
+
+    if (geometriasParaFundir.length === 0) {
+      throw new Error(`Nenhuma malha encontrada em ${catalogItem.assetRef}`);
+    }
+    if (!materialCompartilhado) {
+      throw new Error(`Nenhum material encontrado em ${catalogItem.assetRef}`);
+    }
+
+    const geometriaFinal = BufferGeometryUtils.mergeGeometries(geometriasParaFundir, false);
+
+    // mesma correção de pivot de sempre, agora sobre a geometria já fundida
+    geometriaFinal.computeBoundingBox();
+    const minY = geometriaFinal.boundingBox!.min.y;
+    geometriaFinal.translate(0, -minY, 0);
+
+    this.geometryCache.set(catalogItem.id, {
+      geometry: geometriaFinal,
+      material: materialCompartilhado,
+    });
+  }
 
   public getManagedObjectIds(): string[] {
     return Array.from(this.instanceIndexById.keys());
@@ -40,46 +88,51 @@ export class SceneEngine {
     return this.instanceIndexById.has(instaceId);
   }
 
+  private composeMatrixFromTransform(transform: Transform): Matrix4 {
+    const position = new Vector3(transform.position.x, transform.position.y, transform.position.z);
+    const quaternion = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), transform.rotationY);
+    const scale = transform.scale
+      ? new Vector3(transform.scale.x, transform.scale.y, transform.scale.z)
+      : new Vector3(1, 1, 1);
+
+    return new Matrix4().compose(position, quaternion, scale);
+  }
+
   addInstance(instance: PlacedInstance, catalogItem: CatalogItem) {
-    // let mesh = this.instancedMeshes.get(catalogItem.id);
-    // if (!mesh) {
-    //   // primeira vez que esse tipo de item aparece — cria o InstancedMesh
-    //   const { geometry, material } = extrairGeometriaEMaterial(catalogItem); // ver nota abaixo
-    //   mesh = new InstancedMesh(geometry, material, CAPACIDADE_MAXIMA);
-    //   mesh.count = 0;
-    //   this.scene.add(mesh);
-    //   this.instancedMeshes.set(catalogItem.id, mesh);
-    // }
+    const ready = this.geometryCache.get(catalogItem.id);
+    if (!ready) throw new Error(`Geometria de ${catalogItem.id} não foi pré-carregada`);
 
-    // const index = mesh.count;
-    // mesh.count += 1;
-
-    // const matrix = composeMatrixFromTransform(instance.transform);
-    // mesh.setMatrixAt(index, matrix);
-    // mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
-
-    // this.instanceIndexById.set(instance.id, { catalogItemId: catalogItem.id, index });
+    let mesh = this.instancedMeshes.get(catalogItem.id);
+    if (!mesh) {
+      mesh = new InstancedMesh(ready.geometry, ready.material, CAPACIDADE_MAXIMA);
+      mesh.count = 0;
+      this.scene.add(mesh);
+      this.instancedMeshes.set(catalogItem.id, mesh);
+    }
+    const index = mesh.count;
+    mesh.count += 1;
+    const matrix = this.composeMatrixFromTransform(instance.transform);
+    mesh.setMatrixAt(index, matrix);
+    mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
+    this.instanceIndexById.set(instance.id, { catalogItemId: catalogItem.id, index });
   }
 
   updateTransform(instanceId: string, transform: Transform) {
-    // const ref = this.instanceIndexById.get(instanceId);
-    // if (!ref) throw new Error("Fail to find instance")
-
-    // const mesh = this.instancedMeshes.get(ref.catalogItemId);
-    // if (!mesh) throw new Error("Fail to find mesh")
-
-    // const matrix = composeMatrixFromTransform(transform);
-    // mesh.setMatrixAt(ref.index, matrix);
-    // mesh.instanceMatrix.needsUpdate = true;
+    const ref = this.instanceIndexById.get(instanceId);
+    if (!ref) throw new Error('Fail to find instance');
+    const mesh = this.instancedMeshes.get(ref.catalogItemId);
+    if (!mesh) throw new Error('Fail to find mesh');
+    const matrix = this.composeMatrixFromTransform(transform);
+    mesh.setMatrixAt(ref.index, matrix);
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   removeInstance(instanceId: string) {
     const ref = this.instanceIndexById.get(instanceId);
-    if (!ref) throw new Error("Fail to find instance")
+    if (!ref) throw new Error('Fail to find instance');
 
     const mesh = this.instancedMeshes.get(ref.catalogItemId);
-    if (!mesh) throw new Error("Fail to find mesh")
-
+    if (!mesh) throw new Error('Fail to find mesh');
 
     const lastIndex = mesh.count - 1;
 
