@@ -41,36 +41,36 @@ export class SceneEngine {
   }
 
   addInstance(instance: PlacedInstance, catalogItem: CatalogItem) {
-    let mesh = this.instancedMeshes.get(catalogItem.id);
-    if (!mesh) {
-      // primeira vez que esse tipo de item aparece — cria o InstancedMesh
-      const { geometry, material } = extrairGeometriaEMaterial(catalogItem); // ver nota abaixo
-      mesh = new InstancedMesh(geometry, material, CAPACIDADE_MAXIMA);
-      mesh.count = 0;
-      this.scene.add(mesh);
-      this.instancedMeshes.set(catalogItem.id, mesh);
-    }
+    // let mesh = this.instancedMeshes.get(catalogItem.id);
+    // if (!mesh) {
+    //   // primeira vez que esse tipo de item aparece — cria o InstancedMesh
+    //   const { geometry, material } = extrairGeometriaEMaterial(catalogItem); // ver nota abaixo
+    //   mesh = new InstancedMesh(geometry, material, CAPACIDADE_MAXIMA);
+    //   mesh.count = 0;
+    //   this.scene.add(mesh);
+    //   this.instancedMeshes.set(catalogItem.id, mesh);
+    // }
 
-    const index = mesh.count;
-    mesh.count += 1;
+    // const index = mesh.count;
+    // mesh.count += 1;
 
-    const matrix = composeMatrixFromTransform(instance.transform);
-    mesh.setMatrixAt(index, matrix);
-    mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
+    // const matrix = composeMatrixFromTransform(instance.transform);
+    // mesh.setMatrixAt(index, matrix);
+    // mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
 
-    this.instanceIndexById.set(instance.id, { catalogItemId: catalogItem.id, index });
+    // this.instanceIndexById.set(instance.id, { catalogItemId: catalogItem.id, index });
   }
 
   updateTransform(instanceId: string, transform: Transform) {
-    const ref = this.instanceIndexById.get(instanceId);
-    if (!ref) throw new Error("Fail to find instance")
+    // const ref = this.instanceIndexById.get(instanceId);
+    // if (!ref) throw new Error("Fail to find instance")
 
-    const mesh = this.instancedMeshes.get(ref.catalogItemId);
-    if (!mesh) throw new Error("Fail to find mesh")
+    // const mesh = this.instancedMeshes.get(ref.catalogItemId);
+    // if (!mesh) throw new Error("Fail to find mesh")
 
-    const matrix = composeMatrixFromTransform(transform);
-    mesh.setMatrixAt(ref.index, matrix);
-    mesh.instanceMatrix.needsUpdate = true;
+    // const matrix = composeMatrixFromTransform(transform);
+    // mesh.setMatrixAt(ref.index, matrix);
+    // mesh.instanceMatrix.needsUpdate = true;
   }
 
   removeInstance(instanceId: string) {
