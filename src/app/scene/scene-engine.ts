@@ -55,7 +55,7 @@ export class SceneEngine {
     this.scene.add(ambientLight, directionalLight);
 
     const floorGeometry = new PlaneGeometry(20, 20);
-    const floorMaterial = new MeshBasicMaterial({ color: new Color().setHex(0x696969) });
+    const floorMaterial = new MeshStandardMaterial({ color: new Color().setHex(0x696969) });
     this.floor = new Mesh(floorGeometry, floorMaterial);
     this.floor.rotation.x = -Math.PI / 2;
     this.scene.add(this.floor);
