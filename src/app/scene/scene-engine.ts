@@ -50,7 +50,7 @@ export class SceneEngine {
     this.controls.target.set(0, 0, 0);
 
     const ambientLight = new AmbientLight(new Color().setHex(0xffffff), 1);
-    const directionalLight = new DirectionalLight(new Color().setHex(0xffffff), 1);
+    const directionalLight = new DirectionalLight(new Color().setHex(0xffffff), 3);
     directionalLight.position.set(5, 10, 5);
     this.scene.add(ambientLight, directionalLight);
 
