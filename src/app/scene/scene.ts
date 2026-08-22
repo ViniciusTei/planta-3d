@@ -19,7 +19,7 @@ export class Scene implements AfterViewInit, OnDestroy {
   ngAfterViewInit() {
     this.ngZone.runOutsideAngular(() => {
       this.sceneEngine.init(this.canvasRef.nativeElement, this.canvasRef.nativeElement.parentElement!)
-      this.modelLoader.load('models/Box.glb')
+      this.modelLoader.load('models/shelf-bags.glb')
         .then(model => this.sceneEngine.addToScene(model))
         .catch(error => console.error('Falha ao carregar modelo', error))
     })
