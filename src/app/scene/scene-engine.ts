@@ -29,8 +29,8 @@ export class SceneEngine {
   private controls!: OrbitControls;
   private floor!: Mesh;
   private canvasSize!: { width: number; height: number };
-  private instancedMeshes!: Map<string, InstancedMesh>;
-  private instanceIndexById!: Map<string, { catalogItemId: string; index: number }>;
+  private instancedMeshes = new Map<string, InstancedMesh>();
+  private instanceIndexById = new Map<string, { catalogItemId: string; index: number }>();
 
   public getManagedObjectIds(): string[] {
     return Array.from(this.instanceIndexById.keys());

@@ -5,7 +5,7 @@ import { PlacedInstance, Transform } from './placed-instance';
 @Injectable({ providedIn: 'root' })
 export class LayoutStore {
   readonly catalog: Record<string, CatalogItem> = {  
-    'gondola-padrao': {
+    'gondola-padrao-0121': {
       id: 'gondola-padrao-0121',
       kind: 'gondola',
       name: 'Gôndola padrão 1,20m',
@@ -23,7 +23,7 @@ export class LayoutStore {
     parentInstanceId?: string
     slotId?: string
   }): PlacedInstance {
-    if (!Object.entries(this.catalog).find(([_, item]) => item.id === params.catalogItemId)) {
+    if (!this.catalog[params.catalogItemId]) {
       throw new Error(`catalogItemId desconhecido: ${params.catalogItemId}`)
     }
 
