@@ -1,0 +1,12 @@
+<ul class="lista-catalogo">
+  @for (item of getCatalog(); track item.id) {
+    <li
+      class="item-catalogo"
+      [class.selecionado]="layoutStore.selectedCatalogItemId() === item.id"
+      (click)="getCatalogItem(item.id)"
+    >
+      <img [src]="item.metadata['previewImage']" [alt]="item.name" />
+      <span>{{ item.name }}</span>
+    </li>
+  }
+</ul>

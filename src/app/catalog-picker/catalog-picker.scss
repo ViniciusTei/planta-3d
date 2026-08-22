@@ -1,0 +1,14 @@
+.lista-catalogo {
+  list-style: none;
+  padding: 8px;
+}
+
+.item-catalogo {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+
+  &:hover {
+    background: #696969;
+  }
+}

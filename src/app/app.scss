@@ -1,0 +1,20 @@
+.layout {
+  display: flex;
+  height: 100vh;   // <- ancora concreta, igual fizemos com html/body antes
+}
+
+.painel-catalogo {
+  width: 240px;
+  overflow-y: auto;
+  border-right: 1px solid #ccc;
+}
+
+.painel-catalogo h1 {
+  font-size: 26px;
+  margin-left: 22px;
+}
+
+.area-cena {
+  flex: 1;   // ocupa o espaço restante
+  min-width: 0;   // evita que flex-item estoure a largura do pai (pegadinha comum de flexbox)
+}

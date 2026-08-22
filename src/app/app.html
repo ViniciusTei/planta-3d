@@ -1,4 +1,10 @@
-<main>
-  <h1>Hello, {{ title() }}</h1>
-  <app-scene></app-scene>
+<!-- app.html -->
+<main class="layout">
+  <aside class="painel-catalogo">
+    <h1>{{ title() }}</h1>
+    <app-catalog-picker />
+  </aside>
+  <section class="area-cena">
+    <app-scene></app-scene>
+  </section>
 </main>
