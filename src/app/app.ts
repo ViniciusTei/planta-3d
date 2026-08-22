@@ -1,8 +1,9 @@
 import { Component, signal } from '@angular/core';
+import { Scene } from './scene/scene'
 
 @Component({
   selector: 'app-root',
-  imports: [],
+  imports: [Scene],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
