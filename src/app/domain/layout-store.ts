@@ -53,4 +53,10 @@ export class LayoutStore {
       lista.map((i) => (i.id === instanceId ? { ...i, transform } : i)),
     );
   }
+
+  selectInstance(instanceId: string | null) {
+    if (!instanceId) null
+    return this._instances().find(i => i.id === instanceId)
+  }
+
 }

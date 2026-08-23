@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { inject, Injectable } from '@angular/core';
 import {
   AmbientLight,
   Box3,
@@ -14,7 +14,9 @@ import {
   PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
@@ -22,6 +24,7 @@ import { BufferGeometryUtils, OrbitControls } from 'three/examples/jsm/Addons.js
 import { PlacedInstance, Transform } from '../domain/placed-instance';
 import { CatalogItem } from '../domain/catalog-item';
 import { ModelLoader } from './model-loader';
+import { InstanceRegistry } from './instance-registry';
 
 const CAPACIDADE_MAXIMA = 50;
 
@@ -36,8 +39,9 @@ export class SceneEngine {
   private floor!: Mesh;
   private canvasSize!: { width: number; height: number };
   private instancedMeshes = new Map<string, InstancedMesh>();
-  private instanceIndexById = new Map<string, { catalogItemId: string; index: number }>();
   private geometryCache = new Map<string, { geometry: BufferGeometry; material: Material }>();
+  private registry = new InstanceRegistry();
+  public onInstancePicked: (instanceId: string | null) => void = () => {};
 
   public async preloadCatalogItem(catalogItem: CatalogItem, modelLoader: ModelLoader) {
     if (this.geometryCache.has(catalogItem.id)) return;
@@ -81,11 +85,11 @@ export class SceneEngine {
   }
 
   public getManagedObjectIds(): string[] {
-    return Array.from(this.instanceIndexById.keys());
+    return Array.from(this.registry.keys());
   }
 
   public has(instaceId: string): boolean {
-    return this.instanceIndexById.has(instaceId);
+    return this.registry.has(instaceId);
   }
 
   private composeMatrixFromTransform(transform: Transform): Matrix4 {
@@ -98,7 +102,7 @@ export class SceneEngine {
     return new Matrix4().compose(position, quaternion, scale);
   }
 
-  addInstance(instance: PlacedInstance, catalogItem: CatalogItem) {
+  public addInstance(instance: PlacedInstance, catalogItem: CatalogItem) {
     const ready = this.geometryCache.get(catalogItem.id);
     if (!ready) throw new Error(`Geometria de ${catalogItem.id} não foi pré-carregada`);
 
@@ -106,6 +110,7 @@ export class SceneEngine {
     if (!mesh) {
       mesh = new InstancedMesh(ready.geometry, ready.material, CAPACIDADE_MAXIMA);
       mesh.count = 0;
+      mesh.userData['catalogItemId'] = catalogItem.id;
       this.scene.add(mesh);
       this.instancedMeshes.set(catalogItem.id, mesh);
     }
@@ -114,11 +119,11 @@ export class SceneEngine {
     const matrix = this.composeMatrixFromTransform(instance.transform);
     mesh.setMatrixAt(index, matrix);
     mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
-    this.instanceIndexById.set(instance.id, { catalogItemId: catalogItem.id, index });
+    this.registry.set(instance.id, catalogItem.id, index);
   }
 
-  updateTransform(instanceId: string, transform: Transform) {
-    const ref = this.instanceIndexById.get(instanceId);
+  public updateTransform(instanceId: string, transform: Transform) {
+    const ref = this.registry.getRef(instanceId);
     if (!ref) throw new Error('Fail to find instance');
     const mesh = this.instancedMeshes.get(ref.catalogItemId);
     if (!mesh) throw new Error('Fail to find mesh');
@@ -127,8 +132,8 @@ export class SceneEngine {
     mesh.instanceMatrix.needsUpdate = true;
   }
 
-  removeInstance(instanceId: string) {
-    const ref = this.instanceIndexById.get(instanceId);
+  public removeInstance(instanceId: string) {
+    const ref = this.registry.getRef(instanceId);
     if (!ref) throw new Error('Fail to find instance');
 
     const mesh = this.instancedMeshes.get(ref.catalogItemId);
@@ -142,19 +147,17 @@ export class SceneEngine {
       mesh.getMatrixAt(lastIndex, lastMatrix);
       mesh.setMatrixAt(ref.index, lastMatrix);
 
-      // atualiza QUEM tinha esse último índice — agora ele está no índice do removido
-      const entradaMovida = [...this.instanceIndexById.entries()].find(
-        ([, v]) => v.catalogItemId === ref.catalogItemId && v.index === lastIndex,
-      );
-      if (entradaMovida) entradaMovida[1].index = ref.index;
+      // atualiza QUEM tinha esse último índice agora ele está no índice do removido
+      const movedInstanceId = this.registry.getInstanceId(ref.catalogItemId, lastIndex);
+      if (movedInstanceId) this.registry.reindex(movedInstanceId, ref.index);
     }
 
     mesh.count -= 1;
     mesh.instanceMatrix.needsUpdate = true;
-    this.instanceIndexById.delete(instanceId);
+    this.registry.delete(instanceId);
   }
 
-  init(canvasElement: HTMLCanvasElement, containerElement: HTMLElement) {
+  public init(canvasElement: HTMLCanvasElement, containerElement: HTMLElement) {
     this.scene = new Scene();
     this.scene.background = new Color().setHex(0xd3d3d3);
 
@@ -182,6 +185,16 @@ export class SceneEngine {
     this.controls = new OrbitControls(this.camera, canvasElement);
     this.controls.enableDamping = true;
     this.controls.target.set(0, 0, 0);
+
+    canvasElement.addEventListener('pointerdown', (event) => {
+      const rect = canvasElement.getBoundingClientRect();
+      const ndc = new Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const instanceId = this.pickInstanceAt(ndc);
+      this.onInstancePicked(instanceId);
+    });
 
     const ambientLight = new AmbientLight(new Color().setHex(0xffffff), 2);
     const directionalLight = new DirectionalLight(new Color().setHex(0xffffff), 3);
@@ -280,5 +293,27 @@ export class SceneEngine {
       renderer.dispose();
       renderer.renderLists.dispose();
     }
+  }
+
+  private catalogItemIdByMesh(mesh: InstancedMesh): string | undefined {
+    return mesh.userData['catalogItemId'] as string | undefined;
+  }
+
+  public pickInstanceAt(normDeviceCoords: Vector2): string | null {
+    const raycaster = new Raycaster();
+    raycaster.setFromCamera(normDeviceCoords, this.camera);
+
+    const meshes = Array.from(this.instancedMeshes.values());
+    const intersects = raycaster.intersectObjects(meshes);
+
+    if (intersects.length === 0) return null;
+
+    const first = intersects[0];
+    if (first.instanceId === undefined) return null;
+
+    const catalogItemId = this.catalogItemIdByMesh(first.object as InstancedMesh);
+    if (!catalogItemId) return null;
+
+    return this.registry.getInstanceId(catalogItemId, first.instanceId) ?? null;
   }
 }

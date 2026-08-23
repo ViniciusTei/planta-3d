@@ -35,6 +35,12 @@ export class Scene implements AfterViewInit, OnDestroy {
         this.canvasRef.nativeElement,
         this.canvasRef.nativeElement.parentElement!,
       );
+
+      this.sceneEngine.onInstancePicked = (instanceId) => {
+        console.log(`Instanced Picked ${instanceId}`)
+        this.layoutStore.selectInstance(instanceId);  // método novo, ainda por escrever no LayoutStore
+      };
+
       // fase de aquecimento — espera TODOS os tipos de catálogo carregarem antes de sincronizar
       const catalogItems = Object.values(this.layoutStore.catalog);
       await Promise.all(
