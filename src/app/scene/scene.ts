@@ -13,6 +13,7 @@ import { SceneEngine } from './scene-engine';
 import { ModelLoader } from './model-loader';
 import { syncScene } from './sync-scene';
 import { LayoutStore } from '../domain/layout-store';
+import { intersectsAny } from '../domain/collision';
 
 @Component({
   selector: 'app-scene',
@@ -45,6 +46,25 @@ export class Scene implements AfterViewInit, OnDestroy {
           if (instancia) this.sceneEngine.attachGizmoTo(instancia.id, instancia.transform);
         } else {
           this.sceneEngine.detachGizmo();
+        }
+      };
+
+      this.sceneEngine.onGizmoDragEnd = (instanceId, de, paraOnde) => {
+        const instancia = this.layoutStore.instances().find((i) => i.id === instanceId);
+        if (!instancia) return;
+
+        const colide = intersectsAny(
+          instanceId,
+          instancia.catalogItemId,
+          paraOnde,
+          this.layoutStore.instances(),
+          this.layoutStore.catalog,
+        );
+
+        if (colide) {
+          this.sceneEngine.updateTransform(instanceId, de); // reverte visualmente, sem tocar o domínio
+        } else {
+          this.layoutStore.updateTransform(instanceId, paraOnde); // commita de verdade
         }
       };
 

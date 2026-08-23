@@ -47,13 +47,14 @@ export class SceneEngine {
   private instancedMeshes = new Map<string, InstancedMesh>();
   private geometryCache = new Map<string, { geometry: BufferGeometry; material: Material }>();
   private registry = new InstanceRegistry();
-  public onInstancePicked: (instanceId: string | null) => void = () => {};
   private gizmoProxy = new Object3D();
   private transformControls!: TransformControls;
   private selectedInstanceId: string | null = null;
   private readonly CELL_SIZE = 0.1;
+  private transformOnDrag: Transform | null = null;
+  public onGizmoDragEnd: (instanceId: string, from: Transform, to: Transform) => void = () => {};
+  public onInstancePicked: (instanceId: string | null) => void = () => {};
 
-  // scene-engine.ts
   public attachGizmoTo(instanceId: string, transform: Transform) {
     this.selectedInstanceId = instanceId;
     this.gizmoProxy.position.set(transform.position.x, transform.position.y, transform.position.z);
@@ -211,12 +212,26 @@ export class SceneEngine {
 
     this.transformControls = new TransformControls(this.camera, canvasElement);
     this.transformControls.showX = false;
-    this.transformControls.translationSnap = this.CELL_SIZE
+    this.transformControls.translationSnap = this.CELL_SIZE;
     this.transformControls.rotationSnap = MathUtils.degToRad(15);
 
     // evita que arrastar o gizmo tambem gire a cmaera ao mesmo tempo
     this.transformControls.addEventListener('dragging-changed', (event) => {
       this.controls.enabled = !event.value;
+
+      if (event.value) {
+        // arrasto começando — guarda o ponto de partida
+        this.transformOnDrag = this.decomposeProxyTransform();
+      } else if (this.selectedInstanceId && this.transformOnDrag) {
+        // arrasto terminando — avisa quem estiver ouvindo, com os dois transforms
+        const transformFinal = this.decomposeProxyTransform();
+        this.onGizmoDragEnd(
+          this.selectedInstanceId,
+          this.transformOnDrag,
+          transformFinal,
+        );
+        this.transformOnDrag = null;
+      }
     });
 
     this.transformControls.addEventListener('objectChange', () => {
