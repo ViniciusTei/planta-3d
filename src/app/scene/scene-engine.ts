@@ -3,6 +3,7 @@ import {
   AmbientLight,
   Box3,
   BufferGeometry,
+  Camera,
   Color,
   DirectionalLight,
   Euler,
@@ -31,6 +32,7 @@ import { PlacedInstance, Transform } from '../domain/placed-instance';
 import { CatalogItem } from '../domain/catalog-item';
 import { ModelLoader } from './model-loader';
 import { InstanceRegistry } from './instance-registry';
+import { CameraController } from './camera-controller';
 
 const CAPACIDADE_MAXIMA = 50;
 
@@ -39,9 +41,8 @@ const CAPACIDADE_MAXIMA = 50;
 })
 export class SceneEngine {
   private scene!: Scene;
-  private camera!: PerspectiveCamera;
+  private cameraController!: CameraController;
   private renderer!: WebGLRenderer;
-  private controls!: OrbitControls;
   private floor!: Mesh;
   private canvasSize!: { width: number; height: number };
   private instancedMeshes = new Map<string, InstancedMesh>();
@@ -227,31 +228,21 @@ export class SceneEngine {
       height,
     };
 
-    this.camera = new PerspectiveCamera(
-      50,
-      this.canvasSize.width / this.canvasSize.height,
-      0.1,
-      1000,
-    );
-    this.camera.position.set(8, 8, 8);
-    this.camera.lookAt(0, 0, 0);
+    this.cameraController = new CameraController();
+    this.cameraController.init(canvasElement, width, height);
 
     this.renderer = new WebGLRenderer({ canvas: canvasElement, antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(this.canvasSize.width, this.canvasSize.height);
 
-    this.controls = new OrbitControls(this.camera, canvasElement);
-    this.controls.enableDamping = true;
-    this.controls.target.set(0, 0, 0);
-
-    this.transformControls = new TransformControls(this.camera, canvasElement);
+    this.transformControls = new TransformControls(this.cameraController.camera, canvasElement);
     this.transformControls.showX = false;
     this.transformControls.translationSnap = this.CELL_SIZE;
     this.transformControls.rotationSnap = MathUtils.degToRad(15);
 
     // evita que arrastar o gizmo tambem gire a cmaera ao mesmo tempo
     this.transformControls.addEventListener('dragging-changed', (event) => {
-      this.controls.enabled = !event.value;
+      this.cameraController.controls.enabled = !event.value;
 
       if (event.value) {
         // arrasto começando — guarda o ponto de partida
@@ -283,6 +274,10 @@ export class SceneEngine {
         this.transformControls.showX = false;
         this.transformControls.showZ = false;
       }
+      if (event.key === 'Tab') {
+        event.preventDefault(); // Tab por padrão muda o foco do navegador — precisa suprimir isso
+        this.cameraController.toggleMode();
+      }
     });
 
     canvasElement.addEventListener('pointerdown', (event) => {
@@ -309,8 +304,8 @@ export class SceneEngine {
     this.observeResize(containerElement);
 
     this.renderer.setAnimationLoop(() => {
-      this.controls.update();
-      this.renderer.render(this.scene, this.camera);
+      this.cameraController.update();
+      this.renderer.render(this.scene, this.cameraController.camera);
     });
   }
 
@@ -335,8 +330,7 @@ export class SceneEngine {
           width,
           height,
         };
-        this.camera.aspect = this.canvasSize.width / this.canvasSize.height;
-        this.camera.updateProjectionMatrix();
+        this.cameraController.resize(this.canvasSize.width, this.canvasSize.height);
         this.renderer.setSize(this.canvasSize.width, this.canvasSize.height);
       }
     });
@@ -351,8 +345,7 @@ export class SceneEngine {
 
   public dispose() {
     this.renderer.setAnimationLoop(null);
-    this.controls.dispose();
-
+    this.cameraController.dispose();
     this.disposeScene(this.scene, this.renderer);
   }
 
@@ -412,7 +405,7 @@ export class SceneEngine {
 
   public pickInstanceAt(normDeviceCoords: Vector2): string | null {
     const raycaster = new Raycaster();
-    raycaster.setFromCamera(normDeviceCoords, this.camera);
+    raycaster.setFromCamera(normDeviceCoords, this.cameraController.camera);
 
     const meshes = Array.from(this.instancedMeshes.values());
     const intersects = raycaster.intersectObjects(meshes);
