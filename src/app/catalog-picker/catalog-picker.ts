@@ -14,7 +14,7 @@ export class CatalogPicker {
     return Object.values(this.layoutStore.catalog)
   }
 
-  public getCatalogItem(catalogItemId: string) {
-    return this.layoutStore.selectOnly(catalogItemId)
+  public addInstance(catalogItemId: string) {
+    this.layoutStore.placeNewInstance(catalogItemId)
   }
 }

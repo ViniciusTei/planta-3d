@@ -38,16 +38,18 @@ export class Scene implements AfterViewInit, OnDestroy {
       );
 
       this.sceneEngine.onInstancePicked = (instanceId) => {
-        console.log(`Instanced Picked ${instanceId}`);
-        this.layoutStore.selectInstance(instanceId); // método novo, ainda por escrever no LayoutStore
-
-        if (instanceId) {
-          const instancia = this.layoutStore.instances().find((i) => i.id === instanceId);
-          if (instancia) this.sceneEngine.attachGizmoTo(instancia.id, instancia.transform);
-        } else {
-          this.sceneEngine.detachGizmo();
-        }
+        this.layoutStore.selectInstance(instanceId);
       };
+
+      effect(() => {
+        const instanceId = this.layoutStore.selectedInstanceId()
+        if (!instanceId) {
+          this.sceneEngine.detachGizmo()
+          return;
+        }
+        const instancia = this.layoutStore.instances().find((i) => i.id === instanceId);
+        if (instancia) this.sceneEngine.attachGizmoTo(instancia.id, instancia.transform);
+      }, { injector: this.injector })
 
       this.sceneEngine.onGizmoDragEnd = (instanceId, de, paraOnde) => {
         const instancia = this.layoutStore.instances().find((i) => i.id === instanceId);
@@ -90,12 +92,4 @@ export class Scene implements AfterViewInit, OnDestroy {
     this.sceneEngine.dispose();
   }
 
-  public addInstancesDebug() {
-    for (let i = 0; i < 5; i++) {
-      this.layoutStore.addInstance({
-        catalogItemId: 'shelf-bags-01',
-        transform: { position: { x: i * 1.5, y: 0, z: 0 }, rotationY: 0 },
-      });
-    }
-  }
 }

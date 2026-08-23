@@ -3,7 +3,7 @@
     <li
       class="item-catalogo"
       [class.selecionado]="layoutStore.selectedCatalogItemId() === item.id"
-      (click)="getCatalogItem(item.id)"
+      (click)="addInstance(item.id)"
     >
       <img [src]="item.metadata['previewImage']" [alt]="item.name" />
       <span>{{ item.name }}</span>
