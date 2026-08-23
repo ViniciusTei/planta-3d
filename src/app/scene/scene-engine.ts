@@ -8,6 +8,7 @@ import {
   Euler,
   InstancedMesh,
   Material,
+  MathUtils,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
@@ -50,6 +51,7 @@ export class SceneEngine {
   private gizmoProxy = new Object3D();
   private transformControls!: TransformControls;
   private selectedInstanceId: string | null = null;
+  private readonly CELL_SIZE = 0.1;
 
   // scene-engine.ts
   public attachGizmoTo(instanceId: string, transform: Transform) {
@@ -209,8 +211,8 @@ export class SceneEngine {
 
     this.transformControls = new TransformControls(this.camera, canvasElement);
     this.transformControls.showX = false;
-    this.scene.add(this.transformControls.getHelper());
-    this.scene.add(this.gizmoProxy);
+    this.transformControls.translationSnap = this.CELL_SIZE
+    this.transformControls.rotationSnap = MathUtils.degToRad(15);
 
     // evita que arrastar o gizmo tambem gire a cmaera ao mesmo tempo
     this.transformControls.addEventListener('dragging-changed', (event) => {
@@ -222,6 +224,9 @@ export class SceneEngine {
       const transformAtual = this.decomposeProxyTransform();
       this.updateTransform(this.selectedInstanceId, transformAtual);
     });
+
+    this.scene.add(this.transformControls.getHelper());
+    this.scene.add(this.gizmoProxy);
 
     window.addEventListener('keydown', (event) => {
       if (event.key === 'g') {
