@@ -54,15 +54,42 @@ export class SceneEngine {
   private transformOnDrag: Transform | null = null;
   public onGizmoDragEnd: (instanceId: string, from: Transform, to: Transform) => void = () => {};
   public onInstancePicked: (instanceId: string | null) => void = () => {};
+  private readonly baseColor = new Color(1, 1, 1);
+  private readonly colorHighlight = new Color(0xffaa33);
+  private highlightedRef: { catalogItemId: string; index: number } | null = null;
+
+  private highlightInstance(instanceId: string) {
+    const ref = this.registry.getRef(instanceId);
+    if (!ref) return;
+    const mesh = this.instancedMeshes.get(ref.catalogItemId);
+    if (!mesh) return;
+
+    mesh.setColorAt(ref.index, this.colorHighlight);
+    mesh.instanceColor!.needsUpdate = true;
+    this.highlightedRef = ref;
+  }
+
+  private clearHighlight() {
+    if (!this.highlightedRef) return;
+    const mesh = this.instancedMeshes.get(this.highlightedRef.catalogItemId);
+    if (mesh) {
+      mesh.setColorAt(this.highlightedRef.index, this.baseColor);
+      mesh.instanceColor!.needsUpdate = true;
+    }
+    this.highlightedRef = null;
+  }
 
   public attachGizmoTo(instanceId: string, transform: Transform) {
+    this.clearHighlight();
     this.selectedInstanceId = instanceId;
     this.gizmoProxy.position.set(transform.position.x, transform.position.y, transform.position.z);
     this.gizmoProxy.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), transform.rotationY);
     this.transformControls.attach(this.gizmoProxy);
+    this.highlightInstance(instanceId);
   }
 
   public detachGizmo() {
+    this.clearHighlight();
     this.selectedInstanceId = null;
     this.transformControls.detach();
   }
@@ -142,6 +169,8 @@ export class SceneEngine {
     mesh.count += 1;
     const matrix = this.composeMatrixFromTransform(instance.transform);
     mesh.setMatrixAt(index, matrix);
+    mesh.setColorAt(index, this.baseColor);
+    mesh.instanceColor!.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
     this.registry.set(instance.id, catalogItem.id, index);
   }
@@ -170,6 +199,11 @@ export class SceneEngine {
       const lastMatrix = new Matrix4();
       mesh.getMatrixAt(lastIndex, lastMatrix);
       mesh.setMatrixAt(ref.index, lastMatrix);
+
+      const lastColor = new Color();
+      mesh.getColorAt(lastIndex, lastColor);
+      mesh.setColorAt(ref.index, lastColor);
+      mesh.instanceColor!.needsUpdate = true;
 
       // atualiza QUEM tinha esse último índice agora ele está no índice do removido
       const movedInstanceId = this.registry.getInstanceId(ref.catalogItemId, lastIndex);
@@ -225,11 +259,7 @@ export class SceneEngine {
       } else if (this.selectedInstanceId && this.transformOnDrag) {
         // arrasto terminando — avisa quem estiver ouvindo, com os dois transforms
         const transformFinal = this.decomposeProxyTransform();
-        this.onGizmoDragEnd(
-          this.selectedInstanceId,
-          this.transformOnDrag,
-          transformFinal,
-        );
+        this.onGizmoDragEnd(this.selectedInstanceId, this.transformOnDrag, transformFinal);
         this.transformOnDrag = null;
       }
     });
