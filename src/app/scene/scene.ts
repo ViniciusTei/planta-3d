@@ -14,6 +14,8 @@ import { ModelLoader } from './model-loader';
 import { syncScene } from './sync-scene';
 import { LayoutStore } from '../domain/layout-store';
 import { intersectsAny } from '../domain/collision';
+import { CommandHistory } from '../domain/command-history';
+import { MoveInstanceCommand } from '../domain/commands/move-instance-command';
 
 @Component({
   selector: 'app-scene',
@@ -29,6 +31,7 @@ export class Scene implements AfterViewInit, OnDestroy {
   layoutStore = inject(LayoutStore);
   injector = inject(Injector);
   ngZone = inject(NgZone);
+  private commandHistory = inject(CommandHistory);
 
   async ngAfterViewInit() {
     this.ngZone.runOutsideAngular(async () => {
@@ -66,7 +69,7 @@ export class Scene implements AfterViewInit, OnDestroy {
         if (colide) {
           this.sceneEngine.updateTransform(instanceId, de); // reverte visualmente, sem tocar o domínio
         } else {
-          this.layoutStore.updateTransform(instanceId, paraOnde); // commita de verdade
+          this.commandHistory.execute(new MoveInstanceCommand(instanceId, de, paraOnde), this.layoutStore);
         }
       };
 

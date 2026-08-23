@@ -1,11 +1,14 @@
-import { computed, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { CatalogItem } from './catalog-item';
 import { PlacedInstance, Transform } from './placed-instance';
 import { CATALOG } from './catalog-data';
 import { sign } from 'three/tsl';
+import { CommandHistory } from './command-history';
+import { AddInstanceCommand } from './commands/add-instance-command';
 
 @Injectable({ providedIn: 'root' })
 export class LayoutStore {
+  private commandHistory = inject(CommandHistory);
   readonly catalog: Record<string, CatalogItem> = CATALOG;
 
   private readonly _instances = signal<PlacedInstance[]>([]);
@@ -73,8 +76,6 @@ export class LayoutStore {
       throw new Error(`catalogItemId desconhecido: ${catalogItemId}`);
     }
 
-    // espalha os itens novos numa grade simples, só pra não nascerem
-    // todos empilhados exatamente na origem — não substitui o AABB, é só ponto de partida
     const indice = this._instances().length;
     const espaco = 1.5;
     const porLinha = 5;
@@ -87,8 +88,20 @@ export class LayoutStore {
       rotationY: 0,
     };
 
-    const instancia = this.addInstance({ catalogItemId, transform });
+    const instancia = this.createInstanceData(catalogItemId, transform);
+    this.commandHistory.execute(new AddInstanceCommand(instancia), this);
     this._selectedInstanceId.set(instancia.id);
     return instancia;
+  }
+
+  createInstanceData(catalogItemId: string, transform: Transform): PlacedInstance {
+    if (!this.catalog[catalogItemId]) {
+      throw new Error(`catalogItemId desconhecido: ${catalogItemId}`);
+    }
+    return { id: crypto.randomUUID(), layoutId: 'layout-atual', catalogItemId, transform };
+  }
+
+  restoreInstance(instance: PlacedInstance) {
+    this._instances.update(lista => [...lista, instance]);
   }
 }
