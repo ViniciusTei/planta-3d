@@ -5,6 +5,7 @@ import {
   BufferGeometry,
   Color,
   DirectionalLight,
+  Euler,
   InstancedMesh,
   Material,
   Matrix4,
@@ -20,7 +21,11 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { BufferGeometryUtils, OrbitControls } from 'three/examples/jsm/Addons.js';
+import {
+  BufferGeometryUtils,
+  OrbitControls,
+  TransformControls,
+} from 'three/examples/jsm/Addons.js';
 import { PlacedInstance, Transform } from '../domain/placed-instance';
 import { CatalogItem } from '../domain/catalog-item';
 import { ModelLoader } from './model-loader';
@@ -42,6 +47,22 @@ export class SceneEngine {
   private geometryCache = new Map<string, { geometry: BufferGeometry; material: Material }>();
   private registry = new InstanceRegistry();
   public onInstancePicked: (instanceId: string | null) => void = () => {};
+  private gizmoProxy = new Object3D();
+  private transformControls!: TransformControls;
+  private selectedInstanceId: string | null = null;
+
+  // scene-engine.ts
+  public attachGizmoTo(instanceId: string, transform: Transform) {
+    this.selectedInstanceId = instanceId;
+    this.gizmoProxy.position.set(transform.position.x, transform.position.y, transform.position.z);
+    this.gizmoProxy.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), transform.rotationY);
+    this.transformControls.attach(this.gizmoProxy);
+  }
+
+  public detachGizmo() {
+    this.selectedInstanceId = null;
+    this.transformControls.detach();
+  }
 
   public async preloadCatalogItem(catalogItem: CatalogItem, modelLoader: ModelLoader) {
     if (this.geometryCache.has(catalogItem.id)) return;
@@ -186,6 +207,34 @@ export class SceneEngine {
     this.controls.enableDamping = true;
     this.controls.target.set(0, 0, 0);
 
+    this.transformControls = new TransformControls(this.camera, canvasElement);
+    this.transformControls.showX = false;
+    this.scene.add(this.transformControls.getHelper());
+    this.scene.add(this.gizmoProxy);
+
+    // evita que arrastar o gizmo tambem gire a cmaera ao mesmo tempo
+    this.transformControls.addEventListener('dragging-changed', (event) => {
+      this.controls.enabled = !event.value;
+    });
+
+    this.transformControls.addEventListener('objectChange', () => {
+      if (!this.selectedInstanceId) return;
+      const transformAtual = this.decomposeProxyTransform();
+      this.updateTransform(this.selectedInstanceId, transformAtual);
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'g') {
+        this.transformControls.setMode('translate');
+        this.transformControls.showY = false;
+      }
+      if (event.key === 'r') {
+        this.transformControls.setMode('rotate');
+        this.transformControls.showX = false;
+        this.transformControls.showZ = false;
+      }
+    });
+
     canvasElement.addEventListener('pointerdown', (event) => {
       const rect = canvasElement.getBoundingClientRect();
       const ndc = new Vector2(
@@ -213,6 +262,18 @@ export class SceneEngine {
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
     });
+  }
+
+  private decomposeProxyTransform(): Transform {
+    const euler = new Euler().setFromQuaternion(this.gizmoProxy.quaternion, 'YXZ');
+    return {
+      position: {
+        x: this.gizmoProxy.position.x,
+        y: this.gizmoProxy.position.y,
+        z: this.gizmoProxy.position.z,
+      },
+      rotationY: euler.y,
+    };
   }
 
   private observeResize(containerElement: HTMLElement) {

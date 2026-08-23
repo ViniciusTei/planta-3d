@@ -25,8 +25,8 @@ export class Scene implements AfterViewInit, OnDestroy {
 
   sceneEngine = inject(SceneEngine);
   modelLoader = inject(ModelLoader);
-  layoutStore = inject(LayoutStore)
-  injector = inject(Injector)
+  layoutStore = inject(LayoutStore);
+  injector = inject(Injector);
   ngZone = inject(NgZone);
 
   async ngAfterViewInit() {
@@ -37,8 +37,15 @@ export class Scene implements AfterViewInit, OnDestroy {
       );
 
       this.sceneEngine.onInstancePicked = (instanceId) => {
-        console.log(`Instanced Picked ${instanceId}`)
-        this.layoutStore.selectInstance(instanceId);  // método novo, ainda por escrever no LayoutStore
+        console.log(`Instanced Picked ${instanceId}`);
+        this.layoutStore.selectInstance(instanceId); // método novo, ainda por escrever no LayoutStore
+
+        if (instanceId) {
+          const instancia = this.layoutStore.instances().find((i) => i.id === instanceId);
+          if (instancia) this.sceneEngine.attachGizmoTo(instancia.id, instancia.transform);
+        } else {
+          this.sceneEngine.detachGizmo();
+        }
       };
 
       // fase de aquecimento — espera TODOS os tipos de catálogo carregarem antes de sincronizar
@@ -47,12 +54,15 @@ export class Scene implements AfterViewInit, OnDestroy {
         catalogItems.map((item) => this.sceneEngine.preloadCatalogItem(item, this.modelLoader)),
       );
 
-      effect(() => {
-        syncScene(
-          { instances: this.layoutStore.instances(), catalog: this.layoutStore.catalog },
-          this.sceneEngine,
-        );
-      }, { injector: this.injector });
+      effect(
+        () => {
+          syncScene(
+            { instances: this.layoutStore.instances(), catalog: this.layoutStore.catalog },
+            this.sceneEngine,
+          );
+        },
+        { injector: this.injector },
+      );
     });
   }
 
@@ -65,7 +75,7 @@ export class Scene implements AfterViewInit, OnDestroy {
       this.layoutStore.addInstance({
         catalogItemId: 'shelf-bags-01',
         transform: { position: { x: i * 1.5, y: 0, z: 0 }, rotationY: 0 },
-      })
+      });
     }
   }
 }
