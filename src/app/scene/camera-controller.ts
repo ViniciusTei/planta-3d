@@ -1,6 +1,13 @@
 import { Camera, MOUSE, OrthographicCamera, PerspectiveCamera } from 'three';
 import { OrbitControls } from 'three/examples/jsm/Addons.js';
 
+/**
+ * Responsabilidade única: possuir as câmeras e os controles de órbita,
+ * alternar entre os modos de visualização e saber se redimensionar,
+ * atualizar e descartar. A SceneEngine não sabe mais o que é uma
+ * PerspectiveCamera ou uma OrthographicCamera — ela só conhece
+ * `camera` e `controls`.
+ */
 export class CameraController {
   private perspectiveCamera!: PerspectiveCamera;
   private orthographicCamera!: OrthographicCamera;
