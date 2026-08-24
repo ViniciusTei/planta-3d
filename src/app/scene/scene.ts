@@ -66,7 +66,7 @@ export class Scene implements AfterViewInit, OnDestroy {
           instancia.catalogItemId,
           paraOnde,
           this.layoutStore.instances(),
-          this.layoutStore.catalog,
+          this.layoutStore.catalog(),
         );
 
         if (colide) {
@@ -77,7 +77,7 @@ export class Scene implements AfterViewInit, OnDestroy {
       };
 
       // fase de aquecimento — espera TODOS os tipos de catálogo carregarem antes de sincronizar
-      const catalogItems = Object.values(this.layoutStore.catalog);
+      const catalogItems = Object.values(this.layoutStore.catalog());
       await Promise.all(
         catalogItems.map((item) => this.sceneEngine.preloadCatalogItem(item, this.modelLoader)),
       );
@@ -87,7 +87,7 @@ export class Scene implements AfterViewInit, OnDestroy {
       effect(
         () => {
           syncScene(
-            { instances: this.layoutStore.instances(), catalog: this.layoutStore.catalog },
+            { instances: this.layoutStore.instances(), catalog: this.layoutStore.catalog() },
             this.sceneEngine,
           );
         },
@@ -107,7 +107,7 @@ export class Scene implements AfterViewInit, OnDestroy {
         catalogItemId,
         transform,
         this.layoutStore.instances(),
-        this.layoutStore.catalog,
+        this.layoutStore.catalog(),
       );
 
     this.sceneEngine.onPlacementConfirmed = (catalogItemId, transform) => {
@@ -125,7 +125,7 @@ export class Scene implements AfterViewInit, OnDestroy {
           this.sceneEngine.cancelPlacement();
           return;
         }
-        this.sceneEngine.startPlacement(this.layoutStore.catalog[catalogItemId]);
+        this.sceneEngine.startPlacement(this.layoutStore.catalog()[catalogItemId]);
       },
       { injector: this.injector },
     );

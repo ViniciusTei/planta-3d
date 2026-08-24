@@ -1,9 +1,13 @@
 <!-- app.html -->
-<main class="layout">
-  <aside class="painel-catalogo">
-    <app-catalog-picker />
-  </aside>
-  <section class="area-cena">
-    <app-scene></app-scene>
-  </section>
-</main>
+@if (sync.isLoading()) {
+  <p class="carregando">Carregando planta…</p>
+} @else {
+  <main class="layout">
+    <aside class="painel-catalogo">
+      <app-catalog-picker />
+    </aside>
+    <section class="area-cena">
+      <app-scene></app-scene>
+    </section>
+  </main>
+}

@@ -1,14 +1,32 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { CatalogItem } from './catalog-item';
 import { PlacedInstance, Transform } from './placed-instance';
-import { CATALOG } from './catalog-data';
 import { CommandHistory } from './command-history';
 import { AddInstanceCommand } from './commands/add-instance-command';
+
+export const CURRENT_LAYOUT_ID = 'layout-atual'
 
 @Injectable({ providedIn: 'root' })
 export class LayoutStore {
   private commandHistory = inject(CommandHistory);
-  readonly catalog: Record<string, CatalogItem> = CATALOG;
+  private readonly _catalog = signal<Record<string, CatalogItem>>({});
+  readonly catalog = this._catalog.asReadonly();
+
+  private readonly _version = signal(1);
+  readonly version = this._version.asReadonly();
+
+  private readonly _lastTransformChange = 
+    signal<{ instanceId: string; transform: Transform } | null>(null);
+  readonly lastTransformChange = this._lastTransformChange.asReadonly();
+
+  setCatalog(catalog: Record<string, CatalogItem>) {
+    this._catalog.set(catalog);
+  }
+
+  applyServerLayout(instances: PlacedInstance[], version: number) {
+    this._instances.set(instances)
+    this._version.set(version);
+  }
 
   private readonly _instances = signal<PlacedInstance[]>([]);
   readonly instances = this._instances.asReadonly();
@@ -26,7 +44,7 @@ export class LayoutStore {
   readonly placementCatalogItemId = this._placementCatalogItemId.asReadonly();
 
   selectOnly(catalogItemId: string) {
-    if (!this.catalog[catalogItemId]) {
+    if (!this.catalog()[catalogItemId]) {
       throw new Error(`catalogItemId desconhecido: ${catalogItemId}`);
     }
 
@@ -43,7 +61,7 @@ export class LayoutStore {
     parentInstanceId?: string;
     slotId?: string;
   }): PlacedInstance {
-    if (!this.catalog[params.catalogItemId]) {
+    if (!this.catalog()[params.catalogItemId]) {
       throw new Error(`catalogItemId desconhecido: ${params.catalogItemId}`);
     }
 
@@ -68,6 +86,7 @@ export class LayoutStore {
     this._instances.update((lista) =>
       lista.map((i) => (i.id === instanceId ? { ...i, transform } : i)),
     );
+    this._lastTransformChange.set({ instanceId, transform })
   }
 
   selectInstance(instanceId: string | null) {
@@ -77,7 +96,7 @@ export class LayoutStore {
 
   /** Coloca o item "na mão" do usuário — a peça só entra no layout quando ele clicar no piso. */
   startPlacement(catalogItemId: string) {
-    if (!this.catalog[catalogItemId]) {
+    if (!this.catalog()[catalogItemId]) {
       throw new Error(`catalogItemId desconhecido: ${catalogItemId}`);
     }
     this._selectedInstanceId.set(null);
@@ -108,7 +127,7 @@ export class LayoutStore {
   }
 
   createInstanceData(catalogItemId: string, transform: Transform): PlacedInstance {
-    if (!this.catalog[catalogItemId]) {
+    if (!this.catalog()[catalogItemId]) {
       throw new Error(`catalogItemId desconhecido: ${catalogItemId}`);
     }
     return { id: crypto.randomUUID(), layoutId: 'layout-atual', catalogItemId, transform };

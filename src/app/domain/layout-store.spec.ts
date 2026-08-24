@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
+import { CATALOG } from './catalog-data';
 import { LayoutStore } from './layout-store';
 
 describe('LayoutStore', () => {
@@ -8,10 +9,12 @@ describe('LayoutStore', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({});
     service = TestBed.inject(LayoutStore);
+    // catálogo agora chega da API (ver LayoutSyncService) — nos testes, semeamos direto
+    service.setCatalog(CATALOG);
   });
 
-  it('expõe um catálogo fixo contendo ao menos uma gôndola', () => {
-    const item = service.catalog['gondola-padrao'];
+  it('expõe um catálogo contendo ao menos uma gôndola', () => {
+    const item = service.catalog()['shelf-bags-01'];
     expect(item).toBeDefined();
     expect(item.kind).toBe('gondola');
   });

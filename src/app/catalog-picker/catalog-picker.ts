@@ -12,7 +12,7 @@ export class CatalogPicker {
   layoutStore = inject(LayoutStore)
 
   public getCatalog() {
-    return Object.values(this.layoutStore.catalog)
+    return Object.values(this.layoutStore.catalog())
   }
 
   public togglePlacement(catalogItemId: string) {

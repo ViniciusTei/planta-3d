@@ -4,6 +4,7 @@ import { CatalogPicker } from './catalog-picker/catalog-picker';
 import { LayoutStore } from './domain/layout-store';
 import { CommandHistory } from './domain/command-history';
 import { RemoveInstanceCommand } from './domain/commands/remove-instance-command';
+import { LayoutSyncService } from './api/layout-sync.service';
 
 @Component({
   selector: 'app-root',
@@ -18,10 +19,25 @@ import { RemoveInstanceCommand } from './domain/commands/remove-instance-command
 export class App {
   layoutStore = inject(LayoutStore);
   commandHistory = inject(CommandHistory);
+  sync = inject(LayoutSyncService);
+
+  constructor() {
+    this.sync.load();
+  }
 
   handleKeydown(event: KeyboardEvent) {
+    if (this.handleSave(event)) return;
     if (this.handleUndoRedo(event)) return;
     this.handleDelete(event);
+  }
+
+  private handleSave(event: KeyboardEvent): boolean {
+    const ctrlOrCmd = event.ctrlKey || event.metaKey;
+    if (!ctrlOrCmd || event.key.toLowerCase() !== 's') return false;
+
+    event.preventDefault();
+    this.sync.save();
+    return true;
   }
 
   /** Devolve `true` quando consumiu a tecla, pra que o resto do handler não rode junto. */
