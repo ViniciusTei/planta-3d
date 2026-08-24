@@ -1,3 +1,10 @@
+<p class="dica" aria-live="polite">
+  @if (layoutStore.placementCatalogItemId()) {
+    Clique no piso para posicionar · <kbd>R</kbd> gira · <kbd>Esc</kbd> cancela
+  } @else {
+    Escolha um item para começar a posicionar
+  }
+</p>
 <ul class="lista-catalogo">
   @for (item of getCatalog(); track item.id) {
     <li>
@@ -15,10 +22,4 @@
     </li>
   }
 </ul>
-<p class="dica" aria-live="polite">
-  @if (layoutStore.placementCatalogItemId()) {
-    Clique no piso para posicionar · <kbd>R</kbd> gira · <kbd>Esc</kbd> cancela
-  } @else {
-    Escolha um item para começar a posicionar
-  }
-</p>
+
