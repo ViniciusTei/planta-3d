@@ -76,6 +76,17 @@ export class InstanceManager {
     });
   }
 
+  /**
+   * O three calcula a bounding sphere/box da InstancedMesh uma única vez e cacheia.
+   * Como ela é o primeiro teste do raycast E do frustum culling, um cache velho faz
+   * peça colocada longe virar não-clicável (e sumir da tela ao girar a câmera).
+   * Zerar obriga o recálculo preguiçoso no próximo uso.
+   */
+  private invalidateBounds(mesh: InstancedMesh) {
+    mesh.boundingSphere = null;
+    mesh.boundingBox = null;
+  }
+
   private composeMatrixFromTransform(transform: Transform): Matrix4 {
     const position = new Vector3(transform.position.x, transform.position.y, transform.position.z);
     const quaternion = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), transform.rotationY);
@@ -107,6 +118,7 @@ export class InstanceManager {
     mesh.setColorAt(index, this.baseColor);
     mesh.instanceColor!.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = true; // OBRIGATÓRIO, senão a GPU não recebe a atualização
+    this.invalidateBounds(mesh);
     this.registry.set(instance.id, catalogItem.id, index);
   }
 
@@ -118,6 +130,7 @@ export class InstanceManager {
     const matrix = this.composeMatrixFromTransform(transform);
     mesh.setMatrixAt(ref.index, matrix);
     mesh.instanceMatrix.needsUpdate = true;
+    this.invalidateBounds(mesh);
   }
 
   public remove(instanceId: string) {
@@ -147,6 +160,7 @@ export class InstanceManager {
 
     mesh.count -= 1;
     mesh.instanceMatrix.needsUpdate = true;
+    this.invalidateBounds(mesh);
     this.registry.delete(instanceId);
   }
 
