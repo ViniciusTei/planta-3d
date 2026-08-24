@@ -1,33 +1,40 @@
 import { Injectable } from '@angular/core';
 import {
-  AmbientLight,
   Color,
   DirectionalLight,
-  Euler,
+  HemisphereLight,
   InstancedMesh,
-  MathUtils,
   Mesh,
-  MeshStandardMaterial,
   Object3D,
-  PlaneGeometry,
+  PCFSoftShadowMap,
   Raycaster,
   Scene,
   Vector2,
-  Vector3,
   WebGLRenderer,
 } from 'three';
-import { TransformControls } from 'three/examples/jsm/Addons.js';
 import { PlacedInstance, Transform } from '../domain/placed-instance';
 import { CatalogItem } from '../domain/catalog-item';
 import { ModelLoader } from './model-loader';
 import { CameraController } from './camera-controller';
 import { InstanceManager } from './instance-manager';
+import { GizmoController } from './gizmo-controller';
+import { FloorController } from './floor-controller';
+import { PlacementController } from './placement-controller';
+import { FLOOR_HALF_SIZE } from '../domain/grid';
+
+/** Quanto o mouse pode andar entre o pressionar e o soltar e ainda contar como clique (px). */
+const LIMIAR_ARRASTO = 4;
+
+/** Resolução do shadow map. Alto o bastante pra sombra não serrilhar num piso de 20m. */
+const RESOLUCAO_SOMBRA = 2048;
 
 /**
- * Responsabilidade única: compor a cena (renderer, luzes, chão, gizmo) e
- * orquestrar os colaboradores especializados — CameraController cuida das
- * câmeras, InstanceManager cuida das instâncias renderizadas. A API pública
- * daqui continua sendo o contrato que o `scene.ts` consome.
+ * Responsabilidade única: compor a cena (renderer, luzes, chão) e orquestrar os
+ * colaboradores especializados — CameraController cuida das câmeras,
+ * InstanceManager cuida das instâncias renderizadas, GizmoController cuida da
+ * manipulação, FloorController é dono do chão e PlacementController conduz a
+ * colocação pelo mouse. A API pública daqui continua sendo o contrato que o
+ * `scene.ts` consome.
  */
 @Injectable({
   providedIn: 'root',
@@ -35,33 +42,44 @@ import { InstanceManager } from './instance-manager';
 export class SceneEngine {
   private scene!: Scene;
   private renderer!: WebGLRenderer;
-  private floor!: Mesh;
   private canvasSize!: { width: number; height: number };
   private cameraController!: CameraController;
   private instanceManager!: InstanceManager;
-
-  private gizmoProxy = new Object3D();
-  private transformControls!: TransformControls;
-  private selectedInstanceId: string | null = null;
-  private transformOnDrag: Transform | null = null;
-  private readonly CELL_SIZE = 0.1;
+  private gizmoController!: GizmoController;
+  private floorController!: FloorController;
+  private placementController!: PlacementController;
+  private canvasElement!: HTMLCanvasElement;
 
   public onGizmoDragEnd: (instanceId: string, from: Transform, to: Transform) => void = () => {};
   public onInstancePicked: (instanceId: string | null) => void = () => {};
+  /** Avisa que o usuário confirmou a peça em uma célula do piso. */
+  public onPlacementConfirmed: (catalogItemId: string, transform: Transform) => void = () => {};
+  /** Avisa que o usuário desistiu de colocar a peça (Esc). */
+  public onPlacementCancelled: () => void = () => {};
+  /** Pergunta a quem entende de domínio se a peça cabe na célula. */
+  public canPlaceAt: (catalogItemId: string, transform: Transform) => boolean = () => true;
+
+  /** Entra no modo de colocação: grade visível e fantasma seguindo o mouse. */
+  public startPlacement(catalogItem: CatalogItem) {
+    this.detachGizmo();
+    this.placementController.start(catalogItem);
+    this.canvasElement.style.cursor = 'copy';
+  }
+
+  public cancelPlacement() {
+    this.placementController.stop();
+    this.canvasElement.style.cursor = '';
+  }
 
   public attachGizmoTo(instanceId: string, transform: Transform) {
     this.instanceManager.clearHighlight();
-    this.selectedInstanceId = instanceId;
-    this.gizmoProxy.position.set(transform.position.x, transform.position.y, transform.position.z);
-    this.gizmoProxy.quaternion.setFromAxisAngle(new Vector3(0, 1, 0), transform.rotationY);
-    this.transformControls.attach(this.gizmoProxy);
+    this.gizmoController.attachTo(instanceId, transform);
     this.instanceManager.highlight(instanceId);
   }
 
   public detachGizmo() {
     this.instanceManager.clearHighlight();
-    this.selectedInstanceId = null;
-    this.transformControls.detach();
+    this.gizmoController.detach();
   }
 
   public async preloadCatalogItem(catalogItem: CatalogItem, modelLoader: ModelLoader) {
@@ -100,6 +118,8 @@ export class SceneEngine {
       height,
     };
 
+    this.canvasElement = canvasElement;
+
     this.cameraController = new CameraController();
     this.cameraController.init(canvasElement, width, height);
 
@@ -108,20 +128,17 @@ export class SceneEngine {
     this.renderer = new WebGLRenderer({ canvas: canvasElement, antialias: true });
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.setSize(this.canvasSize.width, this.canvasSize.height);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
 
     this.initGizmo(canvasElement);
+    this.initLighting();
+
+    this.floorController = new FloorController();
+    this.floorController.init(this.scene);
+
+    this.initPlacement(); // depende do piso, por isso vem depois dele
     this.initInput(canvasElement);
-
-    const ambientLight = new AmbientLight(new Color().setHex(0xffffff), 2);
-    const directionalLight = new DirectionalLight(new Color().setHex(0xffffff), 3);
-    directionalLight.position.set(5, 10, 5);
-    this.scene.add(ambientLight, directionalLight);
-
-    const floorGeometry = new PlaneGeometry(20, 20);
-    const floorMaterial = new MeshStandardMaterial({ color: new Color().setHex(0x696969) });
-    this.floor = new Mesh(floorGeometry, floorMaterial);
-    this.floor.rotation.x = -Math.PI / 2;
-    this.scene.add(this.floor);
 
     this.observeResize(containerElement);
 
@@ -131,47 +148,91 @@ export class SceneEngine {
     });
   }
 
+  /**
+   * A luz hemisférica faz o papel da antiga ambiente, mas com gradiente: o topo
+   * das peças recebe mais luz que a base, o que já dá volume. A direcional é a
+   * única que projeta sombra — e é a sombra de contato que ancora a peça no chão.
+   */
+  private initLighting() {
+    const hemisphereLight = new HemisphereLight(
+      new Color().setHex(0xffffff), // céu
+      new Color().setHex(0x9aa0a6), // rebote do chão
+      1.5,
+    );
+
+    const directionalLight = new DirectionalLight(new Color().setHex(0xffffff), 2.2);
+    directionalLight.position.set(8, 12, 6);
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.set(RESOLUCAO_SOMBRA, RESOLUCAO_SOMBRA);
+
+    // o frustum da sombra tem que abraçar o piso inteiro, senão a sombra corta no meio
+    const sombra = directionalLight.shadow.camera;
+    sombra.left = -FLOOR_HALF_SIZE;
+    sombra.right = FLOOR_HALF_SIZE;
+    sombra.top = FLOOR_HALF_SIZE;
+    sombra.bottom = -FLOOR_HALF_SIZE;
+    sombra.near = 0.5;
+    sombra.far = 40;
+    sombra.updateProjectionMatrix();
+
+    // sem esses dois a sombra "vaza" pra cima da própria peça (shadow acne)
+    directionalLight.shadow.bias = -0.0005;
+    directionalLight.shadow.normalBias = 0.02;
+
+    this.scene.add(hemisphereLight, directionalLight);
+  }
+
   private initGizmo(canvasElement: HTMLCanvasElement) {
-    this.transformControls = new TransformControls(this.cameraController.camera, canvasElement);
-    this.transformControls.showX = false;
-    this.transformControls.translationSnap = this.CELL_SIZE;
-    this.transformControls.rotationSnap = MathUtils.degToRad(15);
+    this.gizmoController = new GizmoController();
+    this.gizmoController.init(this.scene, this.cameraController.camera, canvasElement);
 
     // evita que arrastar o gizmo tambem gire a cmaera ao mesmo tempo
-    this.transformControls.addEventListener('dragging-changed', (event) => {
-      this.cameraController.controls.enabled = !event.value;
+    this.gizmoController.onDraggingChanged = (dragging) => {
+      this.cameraController.controls.enabled = !dragging;
+    };
 
-      if (event.value) {
-        // arrasto começando — guarda o ponto de partida
-        this.transformOnDrag = this.decomposeProxyTransform();
-      } else if (this.selectedInstanceId && this.transformOnDrag) {
-        // arrasto terminando — avisa quem estiver ouvindo, com os dois transforms
-        const transformFinal = this.decomposeProxyTransform();
-        this.onGizmoDragEnd(this.selectedInstanceId, this.transformOnDrag, transformFinal);
-        this.transformOnDrag = null;
-      }
-    });
+    this.gizmoController.onTransformChange = (instanceId, transform) => {
+      this.updateTransform(instanceId, transform);
+    };
 
-    this.transformControls.addEventListener('objectChange', () => {
-      if (!this.selectedInstanceId) return;
-      const transformAtual = this.decomposeProxyTransform();
-      this.updateTransform(this.selectedInstanceId, transformAtual);
-    });
+    this.gizmoController.onDragEnd = (instanceId, from, to) => {
+      this.onGizmoDragEnd(instanceId, from, to);
+    };
+  }
 
-    this.scene.add(this.transformControls.getHelper());
-    this.scene.add(this.gizmoProxy);
+  private initPlacement() {
+    this.placementController = new PlacementController();
+    this.placementController.init(
+      this.scene,
+      () => this.cameraController.camera, // sempre a câmera ativa, mesmo depois do Tab
+      this.floorController,
+      (catalogItemId) => this.instanceManager.getGeometry(catalogItemId),
+    );
+
+    this.placementController.canPlace = (catalogItemId, transform) =>
+      this.canPlaceAt(catalogItemId, transform);
+
+    this.placementController.onPlace = (catalogItemId, transform) => {
+      this.onPlacementConfirmed(catalogItemId, transform);
+    };
   }
 
   private initInput(canvasElement: HTMLCanvasElement) {
     window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && this.placementController.isActive()) {
+        this.onPlacementCancelled();
+        return;
+      }
       if (event.key === 'g') {
-        this.transformControls.setMode('translate');
-        this.transformControls.showY = false;
+        this.gizmoController.setTranslateMode();
       }
       if (event.key === 'r') {
-        this.transformControls.setMode('rotate');
-        this.transformControls.showX = false;
-        this.transformControls.showZ = false;
+        // no modo de colocação o R gira o fantasma; fora dele, alterna o gizmo
+        if (this.placementController.isActive()) {
+          this.placementController.rotate();
+        } else {
+          this.gizmoController.setRotateMode();
+        }
       }
       if (event.key === 'Tab') {
         event.preventDefault(); // Tab por padrão muda o foco do navegador — precisa suprimir isso
@@ -179,27 +240,48 @@ export class SceneEngine {
       }
     });
 
+    let inicioDoClique: { x: number; y: number } | null = null;
+
     canvasElement.addEventListener('pointerdown', (event) => {
-      const rect = canvasElement.getBoundingClientRect();
-      const ndc = new Vector2(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      const instanceId = this.pickInstanceAt(ndc);
-      this.onInstancePicked(instanceId);
+      inicioDoClique = { x: event.clientX, y: event.clientY };
+    });
+
+    canvasElement.addEventListener('pointermove', (event) => {
+      if (!this.placementController.isActive()) return;
+      this.placementController.updatePointer(this.toNormDeviceCoords(canvasElement, event));
+    });
+
+    canvasElement.addEventListener('pointerleave', () => {
+      this.floorController.hideHighlight();
+    });
+
+    // só o soltar do mouse conta como clique — assim orbitar a câmera não coloca
+    // nem desseleciona nada no meio do arrasto
+    canvasElement.addEventListener('pointerup', (event) => {
+      const inicio = inicioDoClique;
+      inicioDoClique = null;
+      if (!inicio || event.button !== 0) return;
+      if (Math.hypot(event.clientX - inicio.x, event.clientY - inicio.y) > LIMIAR_ARRASTO) return;
+      if (this.gizmoController.isDragging()) return;
+
+      this.handleClick(this.toNormDeviceCoords(canvasElement, event));
     });
   }
 
-  private decomposeProxyTransform(): Transform {
-    const euler = new Euler().setFromQuaternion(this.gizmoProxy.quaternion, 'YXZ');
-    return {
-      position: {
-        x: this.gizmoProxy.position.x,
-        y: this.gizmoProxy.position.y,
-        z: this.gizmoProxy.position.z,
-      },
-      rotationY: euler.y,
-    };
+  private handleClick(normDeviceCoords: Vector2) {
+    if (this.placementController.isActive()) {
+      this.placementController.confirm();
+      return;
+    }
+    this.onInstancePicked(this.pickInstanceAt(normDeviceCoords));
+  }
+
+  private toNormDeviceCoords(canvasElement: HTMLCanvasElement, event: PointerEvent): Vector2 {
+    const rect = canvasElement.getBoundingClientRect();
+    return new Vector2(
+      ((event.clientX - rect.left) / rect.width) * 2 - 1,
+      -((event.clientY - rect.top) / rect.height) * 2 + 1,
+    );
   }
 
   private observeResize(containerElement: HTMLElement) {
@@ -227,6 +309,8 @@ export class SceneEngine {
   public dispose() {
     this.renderer.setAnimationLoop(null);
     this.cameraController.dispose();
+    this.placementController.dispose();
+    this.floorController.dispose();
 
     this.disposeScene(this.scene, this.renderer);
   }

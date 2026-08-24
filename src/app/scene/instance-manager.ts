@@ -94,6 +94,8 @@ export class InstanceManager {
     if (!mesh) {
       mesh = new InstancedMesh(ready.geometry, ready.material, CAPACIDADE_MAXIMA);
       mesh.count = 0;
+      mesh.castShadow = true; // sem isso a peça não projeta sombra e parece flutuar
+      mesh.receiveShadow = true; // peças vizinhas sombreiam umas às outras
       mesh.userData['catalogItemId'] = catalogItem.id; // necessário pra resolver o pick de volta pro instanceId
       this.scene.add(mesh);
       this.instancedMeshes.set(catalogItem.id, mesh);
@@ -176,6 +178,11 @@ export class InstanceManager {
 
   public has(instanceId: string): boolean {
     return this.registry.has(instanceId);
+  }
+
+  /** Geometria já fundida e com o pivot corrigido — o fantasma de colocação reusa a mesma. */
+  public getGeometry(catalogItemId: string): BufferGeometry | undefined {
+    return this.geometryCache.get(catalogItemId)?.geometry;
   }
 
   public getAllMeshes(): InstancedMesh[] {

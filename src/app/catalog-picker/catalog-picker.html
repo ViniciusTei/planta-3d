@@ -1,12 +1,24 @@
 <ul class="lista-catalogo">
   @for (item of getCatalog(); track item.id) {
-    <li
-      class="item-catalogo"
-      [class.selecionado]="layoutStore.selectedCatalogItemId() === item.id"
-      (click)="addInstance(item.id)"
-    >
-      <img [src]="item.metadata['previewImage']" [alt]="item.name" />
-      <span>{{ item.name }}</span>
+    <li>
+      <button
+        type="button"
+        class="item-catalogo"
+        [class.colocando]="layoutStore.placementCatalogItemId() === item.id"
+        [class.selecionado]="layoutStore.selectedCatalogItemId() === item.id"
+        [attr.aria-pressed]="layoutStore.placementCatalogItemId() === item.id"
+        (click)="togglePlacement(item.id)"
+      >
+        <img [src]="item.metadata['previewImage']" alt="" />
+        <span>{{ item.name }}</span>
+      </button>
     </li>
   }
 </ul>
+<p class="dica" aria-live="polite">
+  @if (layoutStore.placementCatalogItemId()) {
+    Clique no piso para posicionar · <kbd>R</kbd> gira · <kbd>Esc</kbd> cancela
+  } @else {
+    Escolha um item para começar a posicionar
+  }
+</p>

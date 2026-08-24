@@ -1,4 +1,21 @@
 import { overlaps, intersectsAny } from './collision'
+import { CatalogItem } from './catalog-item'
+import { PlacedInstance, Transform } from './placed-instance'
+
+const catalogFake: Record<string, CatalogItem> = {
+  'gondola-1': {
+    id: 'gondola-1',
+    kind: 'gondola',
+    name: 'Gondola de teste',
+    assetRef: 'fake.glb',
+    footprint: { width: 1, depth: 1, height: 1 },
+    metadata: {},
+  },
+}
+
+function instanceFake(id: string, catalogItemId: string, transform: Transform): PlacedInstance {
+  return { id, layoutId: 'layout-teste', catalogItemId, transform }
+}
 describe('overlaps', () => {
 
   it('detecta sobreposição real', () => {

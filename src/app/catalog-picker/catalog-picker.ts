@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LayoutStore } from '../domain/layout-store';
 
 @Component({
@@ -6,6 +6,7 @@ import { LayoutStore } from '../domain/layout-store';
   imports: [],
   templateUrl: './catalog-picker.html',
   styleUrl: './catalog-picker.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CatalogPicker {
   layoutStore = inject(LayoutStore)
@@ -14,7 +15,7 @@ export class CatalogPicker {
     return Object.values(this.layoutStore.catalog)
   }
 
-  public addInstance(catalogItemId: string) {
-    this.layoutStore.placeNewInstance(catalogItemId)
+  public togglePlacement(catalogItemId: string) {
+    this.layoutStore.togglePlacement(catalogItemId)
   }
 }

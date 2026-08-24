@@ -17,6 +17,9 @@ import { intersectsAny } from '../domain/collision';
 import { CommandHistory } from '../domain/command-history';
 import { MoveInstanceCommand } from '../domain/commands/move-instance-command';
 
+/** `intersectsAny` pede um id pra ignorar; na colocação não há instância nenhuma pra ignorar. */
+const NENHUMA_INSTANCIA = '';
+
 @Component({
   selector: 'app-scene',
   imports: [],
@@ -79,6 +82,8 @@ export class Scene implements AfterViewInit, OnDestroy {
         catalogItems.map((item) => this.sceneEngine.preloadCatalogItem(item, this.modelLoader)),
       );
 
+      this.initPlacement();
+
       effect(
         () => {
           syncScene(
@@ -89,6 +94,41 @@ export class Scene implements AfterViewInit, OnDestroy {
         { injector: this.injector },
       );
     });
+  }
+
+  /**
+   * Liga o modo de colocação do domínio ao da cena. Só pode rodar depois do
+   * preload — o fantasma reusa a geometria já carregada no InstanceManager.
+   */
+  private initPlacement() {
+    this.sceneEngine.canPlaceAt = (catalogItemId, transform) =>
+      !intersectsAny(
+        NENHUMA_INSTANCIA, // a peça ainda não existe no layout, então nada a ignorar
+        catalogItemId,
+        transform,
+        this.layoutStore.instances(),
+        this.layoutStore.catalog,
+      );
+
+    this.sceneEngine.onPlacementConfirmed = (catalogItemId, transform) => {
+      this.layoutStore.placeAt(catalogItemId, transform);
+    };
+
+    this.sceneEngine.onPlacementCancelled = () => {
+      this.layoutStore.cancelPlacement();
+    };
+
+    effect(
+      () => {
+        const catalogItemId = this.layoutStore.placementCatalogItemId();
+        if (!catalogItemId) {
+          this.sceneEngine.cancelPlacement();
+          return;
+        }
+        this.sceneEngine.startPlacement(this.layoutStore.catalog[catalogItemId]);
+      },
+      { injector: this.injector },
+    );
   }
 
   ngOnDestroy() {

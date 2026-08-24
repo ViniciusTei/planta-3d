@@ -2,7 +2,6 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { CatalogItem } from './catalog-item';
 import { PlacedInstance, Transform } from './placed-instance';
 import { CATALOG } from './catalog-data';
-import { sign } from 'three/tsl';
 import { CommandHistory } from './command-history';
 import { AddInstanceCommand } from './commands/add-instance-command';
 
@@ -21,6 +20,10 @@ export class LayoutStore {
 
   private readonly _selectedInstanceId = signal<string | null>(null);
   readonly selectedInstanceId = this._selectedInstanceId.asReadonly();
+
+  /** Qual item do catálogo está "na mão" do usuário, esperando um clique no piso. */
+  private readonly _placementCatalogItemId = signal<string | null>(null);
+  readonly placementCatalogItemId = this._placementCatalogItemId.asReadonly();
 
   selectOnly(catalogItemId: string) {
     if (!this.catalog[catalogItemId]) {
@@ -68,29 +71,39 @@ export class LayoutStore {
   }
 
   selectInstance(instanceId: string | null) {
+    if (instanceId) this._placementCatalogItemId.set(null); // selecionar e colocar são modos exclusivos
     this._selectedInstanceId.set(instanceId);
   }
 
-  placeNewInstance(catalogItemId: string): PlacedInstance {
+  /** Coloca o item "na mão" do usuário — a peça só entra no layout quando ele clicar no piso. */
+  startPlacement(catalogItemId: string) {
     if (!this.catalog[catalogItemId]) {
       throw new Error(`catalogItemId desconhecido: ${catalogItemId}`);
     }
+    this._selectedInstanceId.set(null);
+    this._placementCatalogItemId.set(catalogItemId);
+  }
 
-    const indice = this._instances().length;
-    const espaco = 1.5;
-    const porLinha = 5;
-    const transform: Transform = {
-      position: {
-        x: (indice % porLinha) * espaco,
-        y: 0,
-        z: Math.floor(indice / porLinha) * espaco,
-      },
-      rotationY: 0,
-    };
+  cancelPlacement() {
+    this._placementCatalogItemId.set(null);
+  }
 
+  /** Clicar de novo no mesmo item do catálogo larga a peça em vez de reiniciar o modo. */
+  togglePlacement(catalogItemId: string) {
+    if (this._placementCatalogItemId() === catalogItemId) {
+      this.cancelPlacement();
+      return;
+    }
+    this.startPlacement(catalogItemId);
+  }
+
+  /**
+   * Confirma a peça na posição escolhida pelo mouse. Não seleciona a instância nova:
+   * o modo de colocação continua ativo pra permitir colocar várias em sequência.
+   */
+  placeAt(catalogItemId: string, transform: Transform): PlacedInstance {
     const instancia = this.createInstanceData(catalogItemId, transform);
     this.commandHistory.execute(new AddInstanceCommand(instancia), this);
-    this._selectedInstanceId.set(instancia.id);
     return instancia;
   }
 
