@@ -21,7 +21,13 @@ export class InstanceRegistry {
 
   public delete(instanceId:string) {
     const ref = this.byInstanceId.get(instanceId)
-    if (ref) this.byIndex.delete(this.key(ref.catalogItemId, ref.index))
+    if (ref) {
+      const chave = this.key(ref.catalogItemId, ref.index)
+      // só limpa a entrada reversa se ela ainda for minha: no swap-remove o reindex
+      // já entregou esse índice pra outra instância, e apagar aqui a deixaria órfã
+      // (o raycast acerta a peça, mas resolveInstanceId devolve null)
+      if (this.byIndex.get(chave) === instanceId) this.byIndex.delete(chave)
+    }
     this.byInstanceId.delete(instanceId)
   }
 
