@@ -1,6 +1,10 @@
 import { Camera, Euler, MathUtils, Object3D, Scene, Vector3 } from 'three';
 import { TransformControls } from 'three/examples/jsm/Addons.js';
 import { Transform } from '../domain/placed-instance';
+import { snapToCellCenter } from '../domain/grid';
+
+/** Mesmo passo de 90° da colocação — girar depois de colocar não pode dar em ângulo diferente. */
+const PASSO_ROTACAO_GRAUS = 90;
 
 /**
  * Responsabilidade única: possuir o gizmo de manipulação (TransformControls) e
@@ -13,7 +17,6 @@ export class GizmoController {
   private transformControls!: TransformControls;
   private selectedInstanceId: string | null = null;
   private transformOnDrag: Transform | null = null;
-  private readonly CELL_SIZE = 0.1;
 
   /** Avisa que o arrasto começou/terminou — quem ouve trava a câmera enquanto isso. */
   public onDraggingChanged: (dragging: boolean) => void = () => {};
@@ -24,9 +27,11 @@ export class GizmoController {
 
   public init(scene: Scene, camera: Camera, canvasElement: HTMLCanvasElement) {
     this.transformControls = new TransformControls(camera, canvasElement);
-    this.transformControls.showX = false;
-    this.transformControls.translationSnap = this.CELL_SIZE;
-    this.transformControls.rotationSnap = MathUtils.degToRad(15);
+    this.transformControls.rotationSnap = MathUtils.degToRad(PASSO_ROTACAO_GRAUS);
+    // o snap de translação é feito na mão em `snapProxyToGrid` — o do TransformControls
+    // arredonda pra múltiplos do passo (0, 1, 2...) e as células são centradas em 0.5, 1.5...
+    this.transformControls.translationSnap = null;
+    this.setTranslateMode(); // estado inicial explícito, senão os eixos ficam indefinidos
 
     // evita que arrastar o gizmo tambem gire a cmaera ao mesmo tempo
     this.transformControls.addEventListener('dragging-changed', (event) => {
@@ -46,6 +51,7 @@ export class GizmoController {
 
     this.transformControls.addEventListener('objectChange', () => {
       if (!this.selectedInstanceId) return;
+      this.snapProxyToGrid();
       this.onTransformChange(this.selectedInstanceId, this.decomposeProxyTransform());
     });
 
@@ -70,15 +76,34 @@ export class GizmoController {
     return this.transformControls.dragging;
   }
 
+  /**
+   * Os dois modos declaram os TRÊS eixos sempre. Antes cada um só desligava o que
+   * não queria, então os `false` iam se acumulando até o gizmo ficar sem nenhum
+   * eixo visível e parar de responder.
+   */
   public setTranslateMode() {
     this.transformControls.setMode('translate');
-    this.transformControls.showY = false;
+    this.transformControls.showX = true;
+    this.transformControls.showY = false; // peça anda no plano do chão, nunca sobe
+    this.transformControls.showZ = true;
   }
 
   public setRotateMode() {
     this.transformControls.setMode('rotate');
     this.transformControls.showX = false;
+    this.transformControls.showY = true; // só guinada, como na colocação
     this.transformControls.showZ = false;
+  }
+
+  /** O Tab troca a câmera ativa; sem isso o arrasto continua respondendo à câmera antiga. */
+  public setCamera(camera: Camera) {
+    this.transformControls.camera = camera;
+  }
+
+  /** Arrastar usa a mesma grade da colocação — senão a peça sai do centro da célula. */
+  private snapProxyToGrid() {
+    const { x, z } = snapToCellCenter(this.proxy.position.x, this.proxy.position.z);
+    this.proxy.position.set(x, 0, z);
   }
 
   /** O proxy é a única fonte de verdade do arrasto — daqui sai o Transform que o domínio entende. */

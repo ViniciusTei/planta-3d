@@ -236,7 +236,7 @@ export class SceneEngine {
       }
       if (event.key === 'Tab') {
         event.preventDefault(); // Tab por padrão muda o foco do navegador — precisa suprimir isso
-        this.cameraController.toggleMode();
+        this.gizmoController.setCamera(this.cameraController.toggleMode());
       }
     });
 
